@@ -213,6 +213,12 @@ function describeUser(store: Store, user: User) {
         save_to_sent: settings.smtp.saveToSent,
       },
     })),
+    connections: store.listGrants(user.id).map((grant) => ({
+      id: grant.id,
+      application: grant.client_name || grant.client_id,
+      connected_at: grant.created_at,
+      renewed_at: grant.last_used_at,
+    })),
   };
 }
 

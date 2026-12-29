@@ -331,6 +331,7 @@ mcp-imap manage < request.json
 }
 ```
 
+- `list` also returns the `connections` of each user, the connected applications of the account page, newest first: `id`, `application`, `connected_at` and `renewed_at` (Unix seconds, `null` until the first renewal), and no token.
 - `save` sets the complete state: accounts that are not listed are removed. Without `user` it creates a new user; a different `username` renames.
 - A password you leave out stays as it is, as long as the mailbox and its servers stay the same. New mail passwords are checked against the IMAP server first; if one is refused, nothing is saved.
 - `smtp` signs in with the IMAP user and password. A separate SMTP login set in the web UI stays as long as the mailbox and its servers stay the same, and so does a certificate check that was turned off for a server.

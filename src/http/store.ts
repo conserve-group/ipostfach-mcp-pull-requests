@@ -569,7 +569,7 @@ export class Store {
       .prepare(
         `SELECT g.*, c.data AS client_data FROM grants g LEFT JOIN oauth_clients c ON c.client_id = g.client_id
          WHERE g.user_id = ? AND EXISTS (SELECT 1 FROM tokens t WHERE t.grant_id = g.id AND t.expires_at >= ?)
-         ORDER BY g.created_at DESC`,
+         ORDER BY g.created_at DESC, g.id DESC`,
       )
       .all(userId, now()) as Row[];
     return rows.map((row) => ({

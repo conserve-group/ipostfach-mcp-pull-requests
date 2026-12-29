@@ -160,6 +160,52 @@ describe('manage', () => {
     assert.ok(await store.authenticate('bob', 'bobs password'));
   });
 
+  test('lists the connected applications of every user without tokens or hashes', async () => {
+    await save();
+    const connections = async (username = 'bob') => (await manage(store, { action: 'list' })).users.find((u) => u.username === username).connections;
+    const grant = (clientId, userId = bob().id) => store.createGrant(userId, clientId, ['mail:read'], 'https://example.com/mcp');
+    const at = (id, time) => store.db.prepare('UPDATE grants SET created_at = ? WHERE id = ?').run(time, id);
+    assert.deepEqual(await connections(), []);
+
+    store.saveClient({ client_id: 'named', client_name: 'Assistant', client_secret: 'client-secret', redirect_uris: ['https://app.example.com/callback'] });
+    store.saveClient({ client_id: 'unnamed', redirect_uris: ['https://app.example.com/callback'] });
+    const first = grant('named');
+    const tokens = [store.issueTokens(first, 60, 60)];
+    const second = grant('unnamed');
+    tokens.push(store.issueTokens(second, 60, 60));
+    at(first, 1000);
+    at(second, 2000);
+    store.issueTokens(grant('named'), -60, -60);
+    assert.deepEqual(await connections(), [
+      { id: second, application: 'unnamed', connected_at: 2000, renewed_at: null },
+      { id: first, application: 'Assistant', connected_at: 1000, renewed_at: null },
+    ]);
+
+    // In the same second the higher number comes first.
+    at(first, 2000);
+    assert.deepEqual((await connections()).map((c) => c.id), [second, first]);
+
+    const before = Math.floor(Date.now() / 1000);
+    store.touchGrant(first);
+    const renewed = (await connections())[1].renewed_at;
+    assert.ok(Number.isInteger(renewed) && renewed >= before);
+
+    const administrators = grant('named', store.findUser('root').id);
+    tokens.push(store.issueTokens(administrators, 60, 60));
+    await manage(store, { action: 'deactivate', users: ['bob'] });
+    assert.deepEqual((await connections()).map((c) => c.id), [second, first]);
+    assert.deepEqual((await connections('root')).map((c) => c.id), [administrators]);
+
+    const text = JSON.stringify(await manage(store, { action: 'list' }));
+    const hashes = store.db.prepare('SELECT token_hash FROM tokens').all().map((row) => row.token_hash);
+    for (const value of [...hashes, ...tokens.flatMap((t) => [t.access, t.refresh]), 'client-secret', 'mail:read', 'example.com/callback']) {
+      assert.ok(!text.includes(value), value);
+    }
+
+    await save({ user: 'bob', password: 'a new password', accounts: [known('one')] });
+    assert.deepEqual(await connections(), []);
+  });
+
   test('a new password disconnects this user only, a new name disconnects nobody', async () => {
     await save();
     await save({ username: 'carol' });
